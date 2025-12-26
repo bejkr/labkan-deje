@@ -1,7 +1,15 @@
 import { GoogleGenAI } from "@google/genai";
 import { ChatMessage, Pet, User } from "../types";
 
-const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+// Lazy initialization to prevent crash on load
+const getAI = () => {
+  const apiKey = process.env.API_KEY;
+  if (!apiKey) {
+    console.warn("Google GenAI API Key is missing. AI features will be disabled.");
+    return null;
+  }
+  return new GoogleGenAI({ apiKey });
+};
 
 const BASE_SYSTEM_INSTRUCTION = `
 Si Labka asistent pre slovenskú adopčnú platformu "LabkaNádeje". 
@@ -11,11 +19,14 @@ Odpovedaj vždy v slovenskom jazyku, empaticky a profesionálne.
 `;
 
 export const sendChatMessage = async (
-  message: string, 
+  message: string,
   history: ChatMessage[],
   petsContext: string = ''
 ): Promise<string> => {
   try {
+    const ai = getAI();
+    if (!ai) return "AI asistent je momentálne nedostupný (chýba konfigurácia).";
+
     const chat = ai.chats.create({
       model: 'gemini-3-flash-preview',
       config: {
@@ -29,12 +40,16 @@ export const sendChatMessage = async (
     const result = await chat.sendMessage({ message });
     return result.text || "Ospravedlňujeme sa, nerozumel som.";
   } catch (error) {
+    console.error("Chat Error:", error);
     return "Nastala chyba pri komunikácii.";
   }
 };
 
 export const getMatchAnalysis = async (pet: Pet, user: User): Promise<{ score: number, reason: string }> => {
   try {
+    const ai = getAI();
+    if (!ai) return { score: 0, reason: "AI služby nie sú nakonfigurované." };
+
     const prompt = `
       Analyzuj zhodu (Match) medzi človekom a zvieratkom pre funkciu "Labka zhoda".
       
@@ -71,12 +86,16 @@ export const getMatchAnalysis = async (pet: Pet, user: User): Promise<{ score: n
 
     return JSON.parse(response.text || '{"score": 0, "reason": "Chýbajúce dáta pre výpočet Labka zhody."}');
   } catch (error) {
+    console.error("Match Analysis Error:", error);
     return { score: 50, reason: "Na výpočet presnej Labka zhody potrebujeme viac údajov o vašich preferenciách." };
   }
 };
 
 export const generatePetDescription = async (name: string, breed: string, traits: string[]): Promise<string> => {
   try {
+    const ai = getAI();
+    if (!ai) return "";
+
     const prompt = `Si Labka asistent. Napíš pútavý inzerát pre ${name} (${breed}). Vlastnosti: ${traits.join(', ')}. Max 3 vety, slovensky.`;
     const response = await ai.models.generateContent({ model: 'gemini-3-flash-preview', contents: prompt });
     return response.text || "";
